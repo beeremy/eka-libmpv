@@ -68,10 +68,12 @@ echo "== mbedtls"
 echo "== dav1d"
 meson_static dav1d -Denable_tools=false -Denable_tests=false
 
+# Détections automatiques coupées : la machine Intel de GitHub a xz et libX11 de Homebrew, que FFmpeg lierait.
 echo "== FFmpeg (LGPL)"
 (cd "$src/ffmpeg" && ./configure --prefix="$prefix" --enable-shared --disable-static --disable-programs --disable-doc \
 	--disable-debug --enable-version3 --disable-nonfree --enable-mbedtls --enable-libdav1d --enable-videotoolbox \
-	--enable-audiotoolbox --arch=$arch --extra-cflags="$CFLAGS" --extra-ldflags="$LDFLAGS" --install-name-dir='@rpath' \
+	--enable-audiotoolbox --disable-lzma --disable-xlib --disable-libxcb --disable-sdl2 --disable-vulkan \
+	--arch=$arch --extra-cflags="$CFLAGS" --extra-ldflags="$LDFLAGS" --install-name-dir='@rpath' \
 	&& make -j"$jobs" && make install)
 grep -q "#define CONFIG_GPL 0" "$src/ffmpeg/config.h" || { echo "FFmpeg construit en GPL : refusé"; exit 1; }
 
@@ -94,6 +96,7 @@ echo "== mpv (LGPL)"
 	-Dgpl=false -Dlibmpv=true -Dcplayer=false -Dtests=false -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled \
 	-Dlcms2=disabled -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled -Dswift-build=disabled \
 	-Dmacos-cocoa-cb=disabled -Dcocoa=disabled -Dgl-cocoa=disabled -Dvideotoolbox-gl=disabled -Dcoreaudio=enabled \
+	-Dx11=disabled -Dvulkan=disabled -Degl=disabled -Dsdl2-audio=disabled -Dsdl2-video=disabled \
 	-Djpeg=disabled -Dzimg=disabled -Duchardet=disabled -Drubberband=disabled -Dvapoursynth=disabled \
 	&& ninja -C build -j"$jobs" && ninja -C build install)
 grep -Eq "#define HAVE_GPL 0" "$src/mpv/build/config.h" || { echo "mpv construit en GPL : refusé"; exit 1; }
