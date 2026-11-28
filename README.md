@@ -8,7 +8,7 @@ lui-même basé sur [mpv-android](https://github.com/mpv-android/mpv-android).
 (`.so`) par l'application EKA Player. La compilation échoue si un composant GPL est activé (`CONFIG_GPL`, `HAVE_GPL`).
 Seules les architectures `armeabi-v7a` et `arm64-v8a` sont construites.
 
-**Version Mac** (tags `eka-mac-N`) : `buildscripts/macos/build.sh` construit libmpv pour macOS arm64 avec les mêmes
+**Version Mac** (tags `eka-mac-N`) : `buildscripts/macos/build.sh` construit libmpv pour macOS (arm64 et x86_64, chacune sur une machine de son architecture) avec les mêmes
 versions et les mêmes garde-fous LGPL, sans Cocoa (l'app dessine l'image par l'API de rendu OpenGL de libmpv ; décodage
 matériel VideoToolbox avec copie). libmpv et FFmpeg sont des `.dylib` qui se trouvent par `@loader_path` ; libass
 (polices CoreText), libplacebo, dav1d et mbedtls sont liés statiquement dedans. La release contient le zip des

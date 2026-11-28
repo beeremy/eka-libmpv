@@ -1,16 +1,21 @@
 #!/bin/bash -e
-# libmpv pour macOS (arm64), en LGPL, pour la version Mac d'EKA Player.
+# libmpv pour macOS (arm64 ou x86_64), en LGPL, pour la version Mac d'EKA Player.
 #
 # Mêmes versions que la construction Android (../include/depinfo.sh). mpv est construit avec -Dgpl=false et FFmpeg sans
 # --enable-gpl : la construction échoue si un composant GPL est activé. libmpv et les bibliothèques FFmpeg sont des
 # .dylib (liaison dynamique, remplaçables) ; les autres dépendances sont liées statiquement dedans.
 #
-# Usage : buildscripts/macos/build.sh [dossier de travail]   (outils : meson ninja nasm pkg-config cmake)
-# Résultat : <travail>/dist/libmpv-macos-arm64.zip (bibliothèques) et <travail>/dist/sources-macos.tar.gz (sources).
+# Usage : [EKA_ARCH=arm64|x86_64] buildscripts/macos/build.sh [dossier de travail]   (outils : meson ninja nasm pkg-config cmake)
+# Architecture : celle de la machine par défaut ; construire sur une machine de cette architecture (pas de compilation
+# croisée : les tests de configuration de FFmpeg et de meson exécutent du code).
+# Résultat : <travail>/dist/libmpv-macos-<arch>.zip (bibliothèques) et <travail>/dist/sources-macos.tar.gz (sources).
 
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../include/depinfo.sh"
 
+arch="${EKA_ARCH:-$(uname -m)}"
+case "$arch" in arm64|x86_64) ;; *) echo "architecture inconnue : $arch"; exit 1 ;; esac
+[ "$(uname -m)" = "$arch" ] || { echo "construire sur une machine $arch (machine : $(uname -m))"; exit 1; }
 work="${1:-$here/work}"
 src="$work/src"
 prefix="$work/prefix"
@@ -18,9 +23,9 @@ dist="$work/dist"
 mkdir -p "$src" "$prefix" "$dist"
 
 export MACOSX_DEPLOYMENT_TARGET=12.0
-export CFLAGS="-O2 -arch arm64 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -I$prefix/include"
+export CFLAGS="-O2 -arch $arch -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -I$prefix/include"
 export CXXFLAGS="$CFLAGS"
-export LDFLAGS="-arch arm64 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -L$prefix/lib"
+export LDFLAGS="-arch $arch -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -L$prefix/lib"
 # Seules nos bibliothèques : jamais celles de Homebrew (certaines y sont construites en GPL).
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 unset PKG_CONFIG_PATH
@@ -57,7 +62,7 @@ fi
 
 echo "== mbedtls"
 (cd "$src/mbedtls" && cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_BUILD_TYPE=Release \
-	-DCMAKE_OSX_ARCHITECTURES=arm64 -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DUSE_SHARED_MBEDTLS_LIBRARY=OFF \
+	-DCMAKE_OSX_ARCHITECTURES=$arch -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DUSE_SHARED_MBEDTLS_LIBRARY=OFF \
 	&& cmake --build build -j"$jobs" && cmake --install build)
 
 echo "== dav1d"
@@ -66,7 +71,7 @@ meson_static dav1d -Denable_tools=false -Denable_tests=false
 echo "== FFmpeg (LGPL)"
 (cd "$src/ffmpeg" && ./configure --prefix="$prefix" --enable-shared --disable-static --disable-programs --disable-doc \
 	--disable-debug --enable-version3 --disable-nonfree --enable-mbedtls --enable-libdav1d --enable-videotoolbox \
-	--enable-audiotoolbox --arch=arm64 --extra-cflags="$CFLAGS" --extra-ldflags="$LDFLAGS" --install-name-dir='@rpath' \
+	--enable-audiotoolbox --arch=$arch --extra-cflags="$CFLAGS" --extra-ldflags="$LDFLAGS" --install-name-dir='@rpath' \
 	&& make -j"$jobs" && make install)
 grep -q "#define CONFIG_GPL 0" "$src/ffmpeg/config.h" || { echo "FFmpeg construit en GPL : refusé"; exit 1; }
 
@@ -126,7 +131,7 @@ done
 echo "dépendances vérifiées"
 
 rm -f "$dist"/*
-(cd "$out" && zip -q -r "$dist/libmpv-macos-arm64.zip" .)
+(cd "$out" && zip -q -r "$dist/libmpv-macos-$arch.zip" .)
 # Sources exactes (LGPL) : celles téléchargées, sans les dossiers de construction, et les scripts de ce dépôt.
 tar -czf "$dist/sources-macos.tar.gz" --exclude='build' --exclude='.git' --exclude='work' -C "$work" src -C "$here/.." macos include
 shasum -a 256 "$dist"/*.zip "$dist"/*.tar.gz

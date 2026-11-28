@@ -1,7 +1,8 @@
 name: Publish macOS
 
-# EKA pour Mac : un tag eka-mac-N construit libmpv pour macOS (arm64) en LGPL et le publie, avec les sources exactes
-# de chaque bibliothèque compilée (obligation de la LGPL), dans une release GitHub de ce dépôt public.
+# EKA pour Mac : un tag eka-mac-N construit libmpv pour macOS (arm64 et x86_64) en LGPL et le publie, avec les sources
+# exactes de chaque bibliothèque compilée (obligation de la LGPL), dans une release GitHub de ce dépôt public.
+# Chaque architecture est construite sur une machine de cette architecture (pas de compilation croisée).
 on:
   push:
     tags:
@@ -11,10 +12,17 @@ permissions:
   contents: write
 
 jobs:
-  publish:
-    name: Build and publish (macOS arm64)
-    runs-on: macos-15
-    timeout-minutes: 120
+  build:
+    name: Build (macOS ${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -23,19 +31,41 @@ jobs:
         run: brew install meson ninja nasm pkg-config cmake
 
       - name: Build
+        env:
+          EKA_ARCH: ${{ matrix.arch }}
         run: buildscripts/macos/build.sh "$RUNNER_TEMP/work"
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/work/dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          DIST="$RUNNER_TEMP/work/dist"
-          cp "$DIST/libmpv-macos-arm64.zip" "libmpv-macos-arm64-${GITHUB_REF_NAME}.zip"
-          cp "$DIST/sources-macos.tar.gz" "eka-libmpv-sources-${GITHUB_REF_NAME}.tar.gz"
-          shasum -a 256 "libmpv-macos-arm64-${GITHUB_REF_NAME}.zip" > "libmpv-macos-arm64-${GITHUB_REF_NAME}.zip.sha256"
-          gh release create "$GITHUB_REF_NAME" \
-            "libmpv-macos-arm64-${GITHUB_REF_NAME}.zip" \
-            "libmpv-macos-arm64-${GITHUB_REF_NAME}.zip.sha256" \
-            "eka-libmpv-sources-${GITHUB_REF_NAME}.tar.gz" \
-            --title "eka-libmpv ${GITHUB_REF_NAME} (macOS)" \
-            --notes "libmpv pour EKA Player sur Mac (arm64), construit en LGPL (mpv -Dgpl=false, FFmpeg sans --enable-gpl). Sources exactes jointes."
+          TAG="$GITHUB_REF_NAME"
+          files=()
+          for arch in arm64 x86_64; do
+            cp "dist/macos-$arch/libmpv-macos-$arch.zip" "libmpv-macos-$arch-$TAG.zip"
+            sha256sum "libmpv-macos-$arch-$TAG.zip" > "libmpv-macos-$arch-$TAG.zip.sha256"
+            files+=("libmpv-macos-$arch-$TAG.zip" "libmpv-macos-$arch-$TAG.zip.sha256")
+          done
+          # Mêmes sources pour les deux architectures.
+          cp dist/macos-arm64/sources-macos.tar.gz "eka-libmpv-sources-$TAG.tar.gz"
+          files+=("eka-libmpv-sources-$TAG.tar.gz")
+          gh release create "$TAG" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "eka-libmpv $TAG (macOS)" \
+            --notes "libmpv pour EKA Player sur Mac (Apple Silicon arm64 et Intel x86_64), construit en LGPL (mpv -Dgpl=false, FFmpeg sans --enable-gpl). Sources exactes jointes."
